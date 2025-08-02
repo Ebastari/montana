@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitoring Tanaman</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    body {
+      font-family: sans-serif;
+      background: #f3f4f6;
+      padding: 20px;
+    }
+    h1 {
+      text-align: center;
+      color: #2d3748;
+    }
+    .container {
+      max-width: 800px;
+      margin: auto;
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    .form-group {
+      margin-bottom: 12px;
+    }
+    label {
+      display: block;
+      margin-bottom: 4px;
+    }
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    button {
+      margin-top: 10px;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background-color: #2563eb;
+      color: white;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #1d4ed8;
+    }
+    table {
+      width: 100%;
+      margin-top: 20px;
+      border-collapse: collapse;
+    }
+    table, th, td {
+      border: 1px solid #ccc;
+    }
+    th, td {
+      padding: 8px;
+      text-align: left;
+    }
+    .btn-group {
+      margin-top: 16px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    video, canvas {
+      display: block;
+      margin-top: 16px;
+      max-width: 100%;
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Monitoring Tanaman</h1>
+
+    <div class="form-group">
+      <label for="tinggi">Tinggi Tanaman (cm)</label>
+      <input type="number" id="tinggi" placeholder="Contoh: 120">
+    </div>
+    <div class="form-group">
+      <label for="lokasi">Lokasi</label>
+      <input type="text" id="lokasi" placeholder="Contoh: Blok A">
+    </div>
+    <div class="form-group">
+      <label for="tahun">Tahun Tanam</label>
+      <input type="number" id="tahun" placeholder="Contoh: 2024">
+    </div>
+    <div class="form-group">
+      <label for="jenis">Jenis Tanaman</label>
+      <input type="text" id="jenis" placeholder="Contoh: Sengon">
+    </div>
+    <div class="form-group">
+      <label for="tim">Tim Pekerja</label>
+      <input type="text" id="tim" placeholder="Contoh: Tim 3">
+    </div>
+
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas" style="display: none;"></canvas>
+    <button onclick="capturePhoto()">Ambil Foto</button>
+
+    <div class="btn-group">
+      <button onclick="downloadExcel()">Download Excel</button>
+      <button onclick="downloadZIP()">Download ZIP</button>
+      <button onclick="downloadKMZ()">Download KMZ</button>
+      <button onclick="resetData()">Reset Data</button>
+    </div>
+
+    <table id="dataTable">
+      <thead>
+        <tr>
+          <th>No</th>
+          <th>Tanggal</th>
+          <th>Lokasi</th>
+          <th>Jenis</th>
+          <th>Tim</th>
+          <th>Tinggi</th>
+          <th>Koordinat</th>
+          <th>Gambar</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script>
+    let data = JSON.parse(localStorage.getItem('monitoringData') || '[]');
+
+    function saveData() {
+      localStorage.setItem('monitoringData', JSON.stringify(data));
+      renderTable();
+    }
+
+    function renderTable() {
+      const tbody = document.querySelector('#dataTable tbody');
+      tbody.innerHTML = '';
+      data.forEach((item, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${i+1}</td>
+          <td>${item.tanggal}</td>
+          <td>${item.lokasi}</td>
+          <td>${item.jenis}</td>
+          <td>${item.tim}</td>
+          <td>${item.tinggi}</td>
+          <td>${item.koordinat}</td>
+          <td><a href="${item.gambar}" target="_blank">Lihat</a></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function capturePhoto() {
+      const tinggi = document.getElementById('tinggi').value;
+      const lokasi = document.getElementById('lokasi').value;
+      const tahun = document.getElementById('tahun').value;
+      const jenis = document.getElementById('jenis').value;
+      const tim = document.getElementById('tim').value;
+      const tanggal = new Date().toLocaleString();
+      const koordinat = await getLocation();
+
+      const video = document.getElementById('video');
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0);
+
+      ctx.fillStyle = 'white';
+      ctx.font = '20px sans-serif';
+      ctx.fillText(`Lokasi: ${lokasi}`, 10, 30);
+      ctx.fillText(`Tinggi: ${tinggi} cm`, 10, 60);
+      ctx.fillText(`Jenis: ${jenis}`, 10, 90);
+      ctx.fillText(`Tim: ${tim}`, 10, 120);
+      ctx.fillText(`Koordinat: ${koordinat}`, 10, 150);
+      ctx.fillText(`Tanggal: ${tanggal}`, 10, 180);
+
+      const gambar = canvas.toDataURL('image/png');
+
+      data.push({ tanggal, lokasi, jenis, tim, tinggi, koordinat, gambar });
+      saveData();
+    }
+
+    async function getLocation() {
+      return new Promise((resolve) => {
+        if (navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(pos => {
+            const lat = pos.coords.latitude.toFixed(6);
+            const lon = pos.coords.longitude.toFixed(6);
+            resolve(`${lat},${lon}`);
+          }, () => resolve('0,0'));
+        } else {
+          resolve('0,0');
+        }
+      });
+    }
+
+    function downloadExcel() {
+      const headers = ["Tanggal", "Lokasi", "Jenis", "Tim", "Tinggi", "Koordinat"];
+      const rows = data.map(d => [d.tanggal, d.lokasi, d.jenis, d.tim, d.tinggi, d.koordinat]);
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Monitoring");
+      XLSX.writeFile(workbook, "monitoring.xlsx");
+    }
+
+    function downloadZIP() {
+      alert('Fitur download ZIP belum aktif di demo ini.');
+    }
+
+    function downloadKMZ() {
+      alert('Fitur KMZ sedang dalam pengembangan.');
+    }
+
+    function resetData() {
+      if (confirm('Yakin ingin menghapus semua data?')) {
+        data = [];
+        localStorage.removeItem('monitoringData');
+        renderTable();
+      }
+    }
+
+    async function initCamera() {
+      const constraints = {
+        video: {
+          facingMode: 'environment'
+        }
+      };
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        document.getElementById('video').srcObject = stream;
+      } catch (err) {
+        alert('Gagal mengakses kamera');
+      }
+    }
+
+    initCamera();
+    renderTable();
+  </script>
+</body>
+</html>
